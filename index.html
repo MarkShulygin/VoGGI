@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>Lab 2</title>
+<title>Control Task</title>
 <style>
     body {
         background-color: #EEEEEE;
@@ -9,7 +9,7 @@
     .gridCtl {
         margin: 6px 0;
     }
-    .gridCtl input {
+    .gridCtl input[type=range] {
         width: 300px;
         vertical-align: middle;
     }
@@ -18,15 +18,16 @@
 <script src="./Utils/trackball-rotator.js"></script>
 <script src="./Utils/m4.js"></script>
 <script src="./shader.gpu"></script>
+<script src="./TexLoader.js"></script>
 <script src="./SurfModel.js"></script>
 <script src="./main.js"></script>
 
 </head>
 <body onload="init()">
 
-<h2>Lab 2. Variant 22. Parabolic Humming-Top</h2>
+<h2>Control Task. Variant 22. Parabolic Humming-Top</h2>
 
-<p id="message">Gouraud shading, facet area weighted vertex normals.<br>
+<p id="message">Diffuse, specular and normal textures. Gram-Schmidt with normal priority.<br>
 Drag your mouse on the surface to rotate it.</p>
 
 <div class="gridCtl">
@@ -36,6 +37,9 @@ Drag your mouse on the surface to rotate it.</p>
 <div class="gridCtl">
     V granularity: <input type="range" id="vSlider" min="3" max="150" step="1">
     <span id="vValue"></span>
+</div>
+<div class="gridCtl">
+    <label><input type="checkbox" id="bumpToggle"> Normal map</label>
 </div>
 
 <div id="canvas-holder">

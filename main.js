@@ -10,20 +10,27 @@ let spaceball;
 const TOP_H = 1.0;
 const LIGHT_RADIUS = 1.7;
 const LIGHT_Z = 1.0;
-const LIGHT_SPEED = 0.8;
+const LIGHT_SPEED = 0.6;
 
-let uGrid = 40;
-let vGrid = 40;
+let uGrid = 60;
+let vGrid = 80;
+let bumpEnabled = true;
 
 function ShaderProgram(name, program) {
     this.name = name;
     this.prog = program;
     this.iAttribVertex = -1;
     this.iAttribNormal = -1;
+    this.iAttribTangent = -1;
+    this.iAttribTexCoord = -1;
     this.iModelViewMatrix = -1;
     this.iProjectionMatrix = -1;
     this.iNormalMatrix = -1;
     this.iLightPos = -1;
+    this.iDiffuseMap = -1;
+    this.iSpecularMap = -1;
+    this.iNormalMap = -1;
+    this.iBumpOn = -1;
 
     this.Use = function() {
         gl.useProgram(this.prog);
@@ -64,6 +71,10 @@ function draw() {
     gl.uniformMatrix4fv(shProgram.iProjectionMatrix, false, projection);
     gl.uniformMatrix3fv(shProgram.iNormalMatrix, false, normalMat3(mvMat));
     gl.uniform3fv(shProgram.iLightPos, lightEye);
+    gl.uniform1i(shProgram.iDiffuseMap, 0);
+    gl.uniform1i(shProgram.iSpecularMap, 1);
+    gl.uniform1i(shProgram.iNormalMap, 2);
+    gl.uniform1f(shProgram.iBumpOn, bumpEnabled ? 1.0 : 0.0);
     surface.Draw();
 
     lampProg.Use();
@@ -81,20 +92,21 @@ function animLoop() {
 }
 
 function rebuildSurface() {
-    let mesh = buildHummingTopMesh(TOP_H, uGrid, vGrid);
-    surface.BufferData(mesh.posF32, mesh.normF32, mesh.idxU16);
+    surface.BufferData(buildHummingTopMesh(TOP_H, uGrid, vGrid));
 }
 
-function bindSliders() {
+function bindControls() {
     let uSlider = document.getElementById("uSlider");
     let vSlider = document.getElementById("vSlider");
     let uLabel = document.getElementById("uValue");
     let vLabel = document.getElementById("vValue");
+    let bumpBox = document.getElementById("bumpToggle");
 
     uSlider.value = uGrid;
     vSlider.value = vGrid;
     uLabel.textContent = uGrid;
     vLabel.textContent = vGrid;
+    bumpBox.checked = bumpEnabled;
 
     uSlider.addEventListener("input", function() {
         uGrid = parseInt(uSlider.value);
@@ -106,19 +118,28 @@ function bindSliders() {
         vLabel.textContent = vGrid;
         rebuildSurface();
     });
+    bumpBox.addEventListener("change", function() {
+        bumpEnabled = bumpBox.checked;
+    });
 }
 
 function initGL() {
     let prog = createProgram(gl, vertexShaderSource, fragmentShaderSource);
-    shProgram = new ShaderProgram('GouraudTop', prog);
+    shProgram = new ShaderProgram('TexturedTop', prog);
     shProgram.Use();
 
     shProgram.iAttribVertex     = gl.getAttribLocation(prog, "vertex");
     shProgram.iAttribNormal     = gl.getAttribLocation(prog, "normal");
+    shProgram.iAttribTangent    = gl.getAttribLocation(prog, "tangent");
+    shProgram.iAttribTexCoord   = gl.getAttribLocation(prog, "texCoord");
     shProgram.iModelViewMatrix  = gl.getUniformLocation(prog, "ModelViewMatrix");
     shProgram.iProjectionMatrix = gl.getUniformLocation(prog, "ProjectionMatrix");
     shProgram.iNormalMatrix     = gl.getUniformLocation(prog, "NormalMatrix");
     shProgram.iLightPos         = gl.getUniformLocation(prog, "lightPosEye");
+    shProgram.iDiffuseMap       = gl.getUniformLocation(prog, "diffuseMap");
+    shProgram.iSpecularMap      = gl.getUniformLocation(prog, "specularMap");
+    shProgram.iNormalMap        = gl.getUniformLocation(prog, "normalMap");
+    shProgram.iBumpOn           = gl.getUniformLocation(prog, "bumpOn");
 
     let lprog = createProgram(gl, lampVertexSource, lampFragmentSource);
     lampProg = new ShaderProgram('Lamp', lprog);
@@ -127,6 +148,9 @@ function initGL() {
     lampBuf = gl.createBuffer();
 
     surface = new Model('ParabolicHummingTop');
+    surface.texDiffuse  = loadTex("./textures/diffuse.png",  [200, 90, 60, 255]);
+    surface.texSpecular = loadTex("./textures/specular.png", [128, 128, 128, 255]);
+    surface.texNormal   = loadTex("./textures/normal.png",   [128, 128, 255, 255]);
     rebuildSurface();
 
     gl.enable(gl.DEPTH_TEST);
@@ -179,6 +203,6 @@ function init() {
     }
 
     spaceball = new TrackballRotator(canvas, draw, 0);
-    bindSliders();
+    bindControls();
     animLoop();
 }

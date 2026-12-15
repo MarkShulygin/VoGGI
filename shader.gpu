@@ -1,32 +1,26 @@
 const vertexShaderSource = `
 attribute vec3 vertex;
 attribute vec3 normal;
+attribute vec4 tangent;
+attribute vec2 texCoord;
 
 uniform mat4 ModelViewMatrix;
 uniform mat4 ProjectionMatrix;
 uniform mat3 NormalMatrix;
-uniform vec3 lightPosEye;
 
-varying vec3 vShade;
+varying vec3 vPosEye;
+varying vec3 vNormEye;
+varying vec3 vTanEye;
+varying float vHand;
+varying vec2 vUV;
 
 void main() {
     vec4 eyePos = ModelViewMatrix * vec4(vertex, 1.0);
-    vec3 N = normalize(NormalMatrix * normal);
-    vec3 L = normalize(lightPosEye - eyePos.xyz);
-    vec3 V = normalize(-eyePos.xyz);
-    vec3 R = reflect(-L, N);
-
-    vec3 baseCol = vec3(0.95, 0.65, 0.15);
-    vec3 ambientPart = 0.2 * baseCol;
-    float lambert = max(dot(N, L), 0.0);
-    vec3 diffusePart = 0.75 * lambert * baseCol;
-    float specK = 0.0;
-    if (lambert > 0.0) {
-        specK = pow(max(dot(R, V), 0.0), 40.0);
-    }
-    vec3 specularPart = 0.6 * specK * vec3(1.0, 1.0, 1.0);
-
-    vShade = ambientPart + diffusePart + specularPart;
+    vPosEye = eyePos.xyz;
+    vNormEye = NormalMatrix * normal;
+    vTanEye = NormalMatrix * tangent.xyz;
+    vHand = tangent.w;
+    vUV = texCoord;
     gl_Position = ProjectionMatrix * eyePos;
 }`;
 
@@ -37,10 +31,52 @@ const fragmentShaderSource = `
    precision mediump float;
 #endif
 
-varying vec3 vShade;
+uniform sampler2D diffuseMap;
+uniform sampler2D specularMap;
+uniform sampler2D normalMap;
+uniform vec3 lightPosEye;
+uniform float bumpOn;
+
+varying vec3 vPosEye;
+varying vec3 vNormEye;
+varying vec3 vTanEye;
+varying float vHand;
+varying vec2 vUV;
+
+vec3 gramSchmidtNormalFirst(vec3 n, vec3 t) {
+    return normalize(t - dot(t, n) * n);
+}
 
 void main() {
-    gl_FragColor = vec4(vShade, 1.0);
+    vec3 N = normalize(vNormEye);
+    vec3 T = gramSchmidtNormalFirst(N, normalize(vTanEye));
+    vec3 B = cross(N, T) * (vHand < 0.0 ? -1.0 : 1.0);
+    mat3 TBN = mat3(T, B, N);
+
+    vec3 texNorm = texture2D(normalMap, vUV).rgb * 2.0 - 1.0;
+    vec3 Np = normalize(TBN * texNorm);
+    if (bumpOn < 0.5) {
+        Np = N;
+    }
+
+    vec3 L = normalize(lightPosEye - vPosEye);
+    vec3 V = normalize(-vPosEye);
+    vec3 R = reflect(-L, Np);
+
+    vec3 kd = texture2D(diffuseMap, vUV).rgb;
+    float ks = texture2D(specularMap, vUV).r;
+
+    float lambert = max(dot(Np, L), 0.0);
+    float specK = 0.0;
+    if (lambert > 0.0) {
+        specK = pow(max(dot(R, V), 0.0), 32.0);
+    }
+
+    vec3 ambientPart = 0.18 * kd;
+    vec3 diffusePart = 0.9 * lambert * kd;
+    vec3 specularPart = 0.9 * ks * specK * vec3(1.0, 1.0, 1.0);
+
+    gl_FragColor = vec4(ambientPart + diffusePart + specularPart, 1.0);
 }`;
 
 const lampVertexSource = `

@@ -7,6 +7,8 @@ attribute vec2 texCoord;
 uniform mat4 ModelViewMatrix;
 uniform mat4 ProjectionMatrix;
 uniform mat3 NormalMatrix;
+uniform vec2 pivotUV;
+uniform float texAngle;
 
 varying vec3 vPosEye;
 varying vec3 vNormEye;
@@ -14,13 +16,20 @@ varying vec3 vTanEye;
 varying float vHand;
 varying vec2 vUV;
 
+vec2 rotateAroundPivot(vec2 uv, vec2 pivot, float ang) {
+    float c = cos(ang);
+    float s = sin(ang);
+    vec2 d = uv - pivot;
+    return vec2(c * d.x - s * d.y, s * d.x + c * d.y) + pivot;
+}
+
 void main() {
     vec4 eyePos = ModelViewMatrix * vec4(vertex, 1.0);
     vPosEye = eyePos.xyz;
     vNormEye = NormalMatrix * normal;
     vTanEye = NormalMatrix * tangent.xyz;
     vHand = tangent.w;
-    vUV = texCoord;
+    vUV = rotateAroundPivot(texCoord, pivotUV, texAngle);
     gl_Position = ProjectionMatrix * eyePos;
 }`;
 
@@ -36,6 +45,7 @@ uniform sampler2D specularMap;
 uniform sampler2D normalMap;
 uniform vec3 lightPosEye;
 uniform float bumpOn;
+uniform float texAngle;
 
 varying vec3 vPosEye;
 varying vec3 vNormEye;
@@ -47,6 +57,12 @@ vec3 gramSchmidtNormalFirst(vec3 n, vec3 t) {
     return normalize(t - dot(t, n) * n);
 }
 
+vec3 unrotateMapNormal(vec3 m, float ang) {
+    float c = cos(ang);
+    float s = sin(ang);
+    return vec3(c * m.x + s * m.y, -s * m.x + c * m.y, m.z);
+}
+
 void main() {
     vec3 N = normalize(vNormEye);
     vec3 T = gramSchmidtNormalFirst(N, normalize(vTanEye));
@@ -54,6 +70,7 @@ void main() {
     mat3 TBN = mat3(T, B, N);
 
     vec3 texNorm = texture2D(normalMap, vUV).rgb * 2.0 - 1.0;
+    texNorm = unrotateMapNormal(texNorm, texAngle);
     vec3 Np = normalize(TBN * texNorm);
     if (bumpOn < 0.5) {
         Np = N;
@@ -79,18 +96,24 @@ void main() {
     gl_FragColor = vec4(ambientPart + diffusePart + specularPart, 1.0);
 }`;
 
-const lampVertexSource = `
+const markerVertexSource = `
 attribute vec3 vertex;
 uniform mat4 ProjectionMatrix;
+uniform float pointSize;
 
 void main() {
     gl_Position = ProjectionMatrix * vec4(vertex, 1.0);
-    gl_PointSize = 10.0;
+    gl_PointSize = pointSize;
 }`;
 
-const lampFragmentSource = `
+const markerFragmentSource = `
 precision mediump float;
+uniform vec4 markColor;
 
 void main() {
-    gl_FragColor = vec4(1.0, 1.0, 0.6, 1.0);
+    vec2 d = gl_PointCoord - vec2(0.5);
+    if (dot(d, d) > 0.25) {
+        discard;
+    }
+    gl_FragColor = markColor;
 }`;

@@ -3,8 +3,8 @@
 let gl;
 let surface;
 let shProgram;
-let lampProg;
-let lampBuf;
+let markProg;
+let markBuf;
 let spaceball;
 
 const TOP_H = 1.0;
@@ -15,6 +15,7 @@ const LIGHT_SPEED = 0.6;
 let uGrid = 60;
 let vGrid = 80;
 let bumpEnabled = true;
+let lightFrozenAt = -1;
 
 function ShaderProgram(name, program) {
     this.name = name;
@@ -31,6 +32,10 @@ function ShaderProgram(name, program) {
     this.iSpecularMap = -1;
     this.iNormalMap = -1;
     this.iBumpOn = -1;
+    this.iPivotUV = -1;
+    this.iTexAngle = -1;
+    this.iPointSize = -1;
+    this.iMarkColor = -1;
 
     this.Use = function() {
         gl.useProgram(this.prog);
@@ -51,6 +56,22 @@ function lightPosModel(timeSec) {
     return [LIGHT_RADIUS * Math.cos(ang), LIGHT_RADIUS * Math.sin(ang), LIGHT_Z];
 }
 
+function drawMarker(projection, eyePoint, size, rgba, depthOn) {
+    markProg.Use();
+    gl.uniformMatrix4fv(markProg.iProjectionMatrix, false, projection);
+    gl.uniform1f(markProg.iPointSize, size);
+    gl.uniform4fv(markProg.iMarkColor, rgba);
+    gl.bindBuffer(gl.ARRAY_BUFFER, markBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(eyePoint), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(markProg.iAttribVertex, 3, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(markProg.iAttribVertex);
+    if (!depthOn) {
+        gl.disable(gl.DEPTH_TEST);
+    }
+    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.enable(gl.DEPTH_TEST);
+}
+
 function draw() {
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -64,7 +85,8 @@ function draw() {
     let acc0 = m4.multiply(rotToZero, modelView);
     let mvMat = m4.multiply(moveToZero, acc0);
 
-    let lightEye = m4.transformPoint(mvMat, lightPosModel(performance.now() / 1000));
+    let tSec = lightFrozenAt >= 0 ? lightFrozenAt : performance.now() / 1000;
+    let lightEye = m4.transformPoint(mvMat, lightPosModel(tSec));
 
     shProgram.Use();
     gl.uniformMatrix4fv(shProgram.iModelViewMatrix, false, mvMat);
@@ -75,15 +97,13 @@ function draw() {
     gl.uniform1i(shProgram.iSpecularMap, 1);
     gl.uniform1i(shProgram.iNormalMap, 2);
     gl.uniform1f(shProgram.iBumpOn, bumpEnabled ? 1.0 : 0.0);
+    gl.uniform2fv(shProgram.iPivotUV, pivotTexCoord());
+    gl.uniform1f(shProgram.iTexAngle, pivot.angleDeg * Math.PI / 180);
     surface.Draw();
 
-    lampProg.Use();
-    gl.uniformMatrix4fv(lampProg.iProjectionMatrix, false, projection);
-    gl.bindBuffer(gl.ARRAY_BUFFER, lampBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lightEye), gl.DYNAMIC_DRAW);
-    gl.vertexAttribPointer(lampProg.iAttribVertex, 3, gl.FLOAT, false, 0, 0);
-    gl.enableVertexAttribArray(lampProg.iAttribVertex);
-    gl.drawArrays(gl.POINTS, 0, 1);
+    let pivotEye = m4.transformPoint(mvMat, pivotSurfacePoint(TOP_H));
+    drawMarker(projection, pivotEye, 14, [0.2, 1.0, 0.3, 1.0], false);
+    drawMarker(projection, lightEye, 10, [1.0, 1.0, 0.6, 1.0], true);
 }
 
 function animLoop() {
@@ -101,6 +121,7 @@ function bindControls() {
     let uLabel = document.getElementById("uValue");
     let vLabel = document.getElementById("vValue");
     let bumpBox = document.getElementById("bumpToggle");
+    let freezeBox = document.getElementById("freezeToggle");
 
     uSlider.value = uGrid;
     vSlider.value = vGrid;
@@ -121,6 +142,9 @@ function bindControls() {
     bumpBox.addEventListener("change", function() {
         bumpEnabled = bumpBox.checked;
     });
+    freezeBox.addEventListener("change", function() {
+        lightFrozenAt = freezeBox.checked ? performance.now() / 1000 : -1;
+    });
 }
 
 function initGL() {
@@ -140,12 +164,16 @@ function initGL() {
     shProgram.iSpecularMap      = gl.getUniformLocation(prog, "specularMap");
     shProgram.iNormalMap        = gl.getUniformLocation(prog, "normalMap");
     shProgram.iBumpOn           = gl.getUniformLocation(prog, "bumpOn");
+    shProgram.iPivotUV          = gl.getUniformLocation(prog, "pivotUV");
+    shProgram.iTexAngle         = gl.getUniformLocation(prog, "texAngle");
 
-    let lprog = createProgram(gl, lampVertexSource, lampFragmentSource);
-    lampProg = new ShaderProgram('Lamp', lprog);
-    lampProg.iAttribVertex     = gl.getAttribLocation(lprog, "vertex");
-    lampProg.iProjectionMatrix = gl.getUniformLocation(lprog, "ProjectionMatrix");
-    lampBuf = gl.createBuffer();
+    let mprog = createProgram(gl, markerVertexSource, markerFragmentSource);
+    markProg = new ShaderProgram('Marker', mprog);
+    markProg.iAttribVertex     = gl.getAttribLocation(mprog, "vertex");
+    markProg.iProjectionMatrix = gl.getUniformLocation(mprog, "ProjectionMatrix");
+    markProg.iPointSize        = gl.getUniformLocation(mprog, "pointSize");
+    markProg.iMarkColor        = gl.getUniformLocation(mprog, "markColor");
+    markBuf = gl.createBuffer();
 
     surface = new Model('ParabolicHummingTop');
     surface.texDiffuse  = loadTex("./textures/diffuse.png",  [200, 90, 60, 255]);
@@ -204,5 +232,6 @@ function init() {
 
     spaceball = new TrackballRotator(canvas, draw, 0);
     bindControls();
+    bindPivotControls();
     animLoop();
 }

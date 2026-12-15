@@ -1,10 +1,17 @@
 <!DOCTYPE html>
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>Lab 1</title>
+<title>Lab 2</title>
 <style>
     body {
         background-color: #EEEEEE;
+    }
+    .gridCtl {
+        margin: 6px 0;
+    }
+    .gridCtl input {
+        width: 300px;
+        vertical-align: middle;
     }
 </style>
 
@@ -17,10 +24,19 @@
 </head>
 <body onload="init()">
 
-<h2>Lab 1. Variant 22. Parabolic Humming-Top</h2>
+<h2>Lab 2. Variant 22. Parabolic Humming-Top</h2>
 
-<p id="message">Drag your mouse on the surface to rotate it.<br>
-Orange: U polylines. Blue: V polylines.</p>
+<p id="message">Gouraud shading, facet area weighted vertex normals.<br>
+Drag your mouse on the surface to rotate it.</p>
+
+<div class="gridCtl">
+    U granularity: <input type="range" id="uSlider" min="4" max="150" step="1">
+    <span id="uValue"></span>
+</div>
+<div class="gridCtl">
+    V granularity: <input type="range" id="vSlider" min="3" max="150" step="1">
+    <span id="vValue"></span>
+</div>
 
 <div id="canvas-holder">
    <canvas width="600" height="600" id="webglcanvas" style="background-color:black"></canvas>
